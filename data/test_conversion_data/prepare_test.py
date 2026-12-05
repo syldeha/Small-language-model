@@ -1,5 +1,8 @@
 from pathlib import Path
 import os
+from model.config_loader import load_config
+from model.tokenizer import load_tokenizer
+
 NUM_PROC = max(1, os.cpu_count()// 2)
 
 import numpy as np
@@ -10,11 +13,11 @@ from model.tokenizer import Qwen3Tokenizer
 
 
 DATASET_NAME = "Skylion007/openwebtext"
-OUTPUT_DIR = Path("./data/openweb")
+# OUTPUT_DIR = Path("./data/openweb")
 CACHE_DIR = Path("./data/hf_cache")
 
-TRAIN_BIN = OUTPUT_DIR / "train.bin"
-VAL_BIN = OUTPUT_DIR / "val.bin"
+# TRAIN_BIN = OUTPUT_DIR / "train.bin"
+# VAL_BIN = OUTPUT_DIR / "val.bin"
 
 VAL_RATIO = 0.005
 SEED = 2357
@@ -22,9 +25,10 @@ SEED = 2357
 TOTAL_BATCHES_TO_WRITE = 1024
 
 
-def process(example):
-    ids = TOKENIZER.encode(example["text"])
-    ids.append(TOKENIZER.eos_token_id)
+
+
+def process(example, tokenizer):
+    ids = tokenizer.encode_document(example["text"])
     return {"ids": ids, "len": len(ids)}
 
 
@@ -43,7 +47,7 @@ def write_split_to_bin(dset, out_path: Path):
     if arr_len == 0:
         raise ValueError(f"{out_path.name}: tokenized split is empty")
 
-    dtype = np.uint32
+    dtype = np.uint16
     arr = np.memmap(out_path, dtype=dtype, mode="w+", shape=(arr_len,))
 
     idx = 0
@@ -66,32 +70,29 @@ def write_split_to_bin(dset, out_path: Path):
 
 
 if __name__ == "__main__":
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    config = load_config()
+    tokenizer = load_tokenizer(config)
+
+    train_bin = Path(config.dataset.train_bin_path)
+    val_bin = Path(config.dataset.val_bin_path)
+    for path in (train_bin, val_bin):
+        path.parent.mkdir(parents=True, exist_ok=True)
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
-    TOKENIZER = Qwen3Tokenizer()
-
-    dataset = load_dataset(
-        DATASET_NAME,
-        cache_dir=str(CACHE_DIR),
-    )
-
-    split_dataset = dataset["train"].train_test_split(
+    dataset = load_dataset(DATASET_NAME, cache_dir=str(CACHE_DIR))
+    splits = dataset["train"].train_test_split(
         test_size=VAL_RATIO,
         seed=SEED,
         shuffle=True,
     )
-    split_dataset["val"] = split_dataset.pop("test")
 
-    tokenized = split_dataset.map(
+    tokenized = splits.map(
         process,
+        fn_kwargs={"tokenizer": tokenizer},
         remove_columns=["text"],
-        desc="tokenizing the splits",
+        desc="Tokenizing with Liquid",
         num_proc=NUM_PROC,
     )
 
-    write_split_to_bin(tokenized["train"], TRAIN_BIN)
-    write_split_to_bin(tokenized["val"], VAL_BIN)
-
-    print(f"train rows: {len(tokenized['train']):,}")
-    print(f"val rows:   {len(tokenized['val']):,}")
+    write_split_to_bin(tokenized["train"], train_bin)
+    write_split_to_bin(tokenized["test"], val_bin)

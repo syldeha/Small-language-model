@@ -13,7 +13,7 @@ class MemTokenDataset(IterableDataset) :
 
 
     def __iter__(self): 
-        data=np.memmap(self.bin_path, dtype=np.uint32, mode='r')
+        data = np.memmap(self.bin_path, dtype=np.uint16, mode="r")
         max_start=len(data)-self.context_length-1
 
         while True: 
@@ -85,18 +85,48 @@ class QwenDataset_(Dataset) :
     def __getitem__(self, idx):
         return self.input_ids[idx] , self.target_ids[idx]
     
+class FixedValidationDataset(Dataset):
+    def __init__(self, path, context_length, num_windows):
+        self.tokens = np.memmap(path, dtype=np.uint16, mode="r")
+        self.context_length = context_length
+        available = (len(self.tokens) - 1) // context_length
+
+        if not 1 <= num_windows <= available:
+            raise ValueError(
+                f"Requested {num_windows} validation windows, "
+                f"but {path} has {available} complete windows."
+            )
+
+        self.starts = [
+            (i * available // num_windows) * context_length
+            for i in range(num_windows)
+        ]
+
+    def __len__(self):
+        return len(self.starts)
+
+    def __getitem__(self, index):
+        start = self.starts[index]
+        stop = start + self.context_length + 1
+        tokens = torch.from_numpy(
+            np.array(self.tokens[start:stop], dtype=np.int64)
+        )
+        return tokens[:-1], tokens[1:]
 
 
 
-
-def create_dataloader(txt, batch_size=4, max_length=256, stride=128, shuffle=True, drop_last=True, num_workers=1) : 
+def create_dataloader(
+    txt, batch_size=4, max_length=256, stride=128,
+    shuffle=True, drop_last=True, num_workers=1, *, tokenizer=None,
+): 
     """
     txt : [list of string]
     drop_last : Drops or not the last batch if it is shorter than the specified batch size
     num_workers : The number of CPU processes to use for peprocessing
 
     """
-    tokenizer=Qwen3Tokenizer()
+    if tokenizer is None:
+        tokenizer = Qwen3Tokenizer()
     dataset=QwenDataset(txt, tokenizer, max_length, stride)
     dataloader=DataLoader(
         dataset, 

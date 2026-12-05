@@ -7,8 +7,10 @@ from lightning.pytorch.loggers import WandbLogger
 import  lightning as L
 import torch
 from lightning.pytorch.callbacks import ModelCheckpoint, EarlyStopping
+from lightning.pytorch.loggers import CSVLogger
 
-config=load_config("configs/training_config_stage_1_medium.yaml")
+
+config = load_config()
 
 # dm=QwenDataModule(
 #     text_data_path=config.dataset.dataset_by_path, 
@@ -18,16 +20,25 @@ config=load_config("configs/training_config_stage_1_medium.yaml")
 #     num_workers=config.dataset.dataloader_kwargs.num_workers,
 #     seed=config.setting.seed
 # )
+
+csv_logger = CSVLogger(
+    save_dir=config.Trainer.default_root_dir,
+    name="metrics",
+)
+
 wandb_logger=WandbLogger(
     project =config.setting.wandb_config.project , 
     name=config.setting.wandb_config.name
 )
+
 dm = QwenDataModule(
     train_bin_path=config.dataset.train_bin_path,
     val_bin_path=config.dataset.val_bin_path,
     context_length=config.dataset.dataloader_kwargs.max_length,
     batch_size=config.dataset.dataloader_kwargs.batch_size,
     num_workers=config.dataset.dataloader_kwargs.num_workers,
+    validation=config.dataset.validation,
+
 )
 
 
@@ -62,7 +73,7 @@ trainer = L.Trainer(
     default_root_dir=config.Trainer.default_root_dir,
     accumulate_grad_batches=config.Trainer.accumulate_grad_batches,
     precision=config.Trainer.precision,
-    logger=wandb_logger,
+    logger=[csv_logger,wandb_logger],
     callbacks=[checkpoint_callback],
 )
 
@@ -75,18 +86,3 @@ trainer.fit(
 
 
 
-# trainer.fit(model, datamodule=dm)
-
-
-# # TRAIN THE MODEL ON A SECOND STAGE 
-# checkpoints_path=config.training.load_checkpoint
-# checkpoint=torch.load(checkpoints_path, map_location="cuda", weights_only=False)
-
-# state_dict=checkpoint['state_dict']
-# # clean_state_dict={
-# #     k.removeprefix("model.") : v for k,v in state_dict.items() if k.startswith('model.')
-# # }
-
-# model.load_state_dict(state_dict)
-
-# trainer.fit(model, datamodule=dm)

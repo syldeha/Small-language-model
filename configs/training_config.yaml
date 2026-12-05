@@ -1,109 +1,98 @@
-setting : 
-  seed : 2000
+# Project configuration for the 16-layer Stage 1 model.
+
+setting:
+  seed: 2000
   os_environ:
-    WANDB_API_KEY: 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
-    WANDB_RUN_ID: ~
-    CUDA_VISIBLE_DEVICES : 0
-    device : "cpu" # "cuda"
-  wandb_config: 
-    project : LLMProject
-    name : Qwen3_base
+    WANDB_RUN_ID: null
+    CUDA_VISIBLE_DEVICES: 0
+    device: cpu
+  wandb_config:
+    project: LLMProject_medium
+    name: Qwen3_base
 
+model:
+  vocab_size: 64400
+  emb_dim: 1024
+  n_heads: 16
+  n_layers: 16
+  hidden_dim: 2048
+  head_dim: 64
+  qk_norm: true
+  n_kv_groups: 8
+  rope_base: 1000000
+  dtype: float32
+  context_length: 512
+  kwargs: null
+  config_path: null
+  load_pretrained: false
 
-model : 
-  vocab_size : 151936
-  emb_dim : 256 #1024
-  n_heads : 8 #16
-  n_layers : 2 #28
-  hidden_dim : 512 #3072
-  head_dim : 64 #128
-  qk_norm : True
-  n_kv_groups : 4
-  rope_base : 1000000
-  dtype : float32
-  context_length : 128 #512 #2048
-#model to use : 
-  # model_by_path : model/Qwen_modelc
-  kwargs: 
-  #initialization arguments 
-  config_path : 
-  load_pretrained : False
-
-training :
+tokenizer:
+  directory: tokenizer_liquid
+  
+training:
+  accumulation_steps: 8
   generate_sample:
-    start_context : "New york city is "
-  load_checkpoint : ./checkpoints/last.ckpt
+    start_context: 'Cameroun is  '
+  load_checkpoint: null
+  lr_scheduler_kwargs:
+    type_lr: cosine
+    init_lr: 0.0006
+    min_lr: 6.0e-05
+    warmup_steps: 5
+    total_steps: 50
+  optimizer_kwargs:
+    type: AdamW
+    betas:
+    - 0.9
+    - 0.95
+    weight_decay: 0.1
+    grad_clip: 1.0
+    adamw:
+      weight_decay: 0.0
+      lr: 0.0006
+      betas:
+      - 0.9
+      - 0.95
+    muon:
+      weight_decay: 0.1
+      lr: 0.0006
+      momentum: 0.95
+      nesterov: true
+      ns_steps: 5
 
-# le
-  lr_scheduler_kwargs: 
-    type_lr : cosine 
-    init_lr: 6.0e-4
-    min_lr : 6.0e-5
-    warmup_steps : 2000
-    total_steps : 500000
-
-  optimizer_kwargs: 
-    type : AdamW
-    betas : [0.9,0.95]
-    weight_decay : 0.1
-    grad_clip : 1.0
-    adamw: 
-      weight_decay : 0.0
-      lr : 6.0e-4
-      betas : [0.9,0.95]
-    muon : 
-      weight_decay : 0.1
-      lr : 6.0e-4
-      momentum : 0.95
-      nesterov : True 
-      ns_steps : 5
-
-  # save_path : weights/
-
-
-dataset : 
-  dataset_by_path : the-verdict.txt
-  train_bin_path : data/openweb/train.bin
-  val_bin_path : data/openweb/val.bin
-  dataloader_kwargs : 
-    batch_size : 32
+dataset:
+  dataset_by_path: the-verdict.txt
+  train_bin_path: data/smoke_liquid_512/train.bin
+  val_bin_path: data/smoke_liquid_512/val.bin
+  dataloader_kwargs:
+    batch_size: 4
     num_workers: 0
-    max_length : 128 
-    stride : 128 #2048
+    max_length: 512
+    stride: 512
+    tokenizer: null
+  validation:
+    context_length: 512
+    num_windows: 2
+    batch_size: 1
 
-  # train_data : 
-  # valid_data : 
-  # test_data : 
-
-  # kwargs : 
-    tokenizer: 
-
-Trainer : 
-  # max_epochs: 2
-  max_steps : 500000
-  log_every_n_steps: 10
-  val_check_interval: 1000
-  limit_val_batches : 250
-  logger : True
-  enable_checkpointing: True
-  default_root_dir: ./checkpoints/
-  devices : 1 #8
-  accumulate_grad_batches : 1
-  precision : 32
-
-  checkpoint : 
-    monitor : val_loss
+Trainer:
+  max_steps: 100  # 50 steps <==> 50 parameters update steps , (num_batches(B)*num_grad_accumulation(A)*Seq_len(T)) tokens  (ABT tokens) per update parameters
+  log_every_n_steps: 1
+  val_check_interval: 200
+  limit_val_batches: 1.0
+  logger: true
+  enable_checkpointing: true
+  default_root_dir: ./checkpoints_medium/smoke_fp32/
+  devices: 1
+  accumulate_grad_batches: 1
+  precision: "32-true"
+  checkpoint:
+    monitor: val_loss
     mode: min
-    save_top_k : 3
-    save_last: True
-  callbacks: 
-    early_stopping : 
-      monitor : val_loss
-      patience : 3
-      mode : min
-
-
-
-
-
-    
+    save_top_k: 1
+    save_last: False
+  callbacks:
+    early_stopping:
+      monitor: val_loss
+      patience: 3
+      mode: min

@@ -34,7 +34,13 @@ class Qwen3Model(nn.Module) :
         self.cfg=cfg
         self.current_pos=0
 
+        # self.diagnostic_token_ids = sorted(
+        #     set(self.tokenizer.encode("The capital of France is"))
+        # )
+
         self.apply(self._init_weights)
+
+
 
 
         for pn , p in self.named_parameters() : 

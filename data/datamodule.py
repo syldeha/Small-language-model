@@ -2,6 +2,7 @@ import lightning as L
 from model.tokenizer import Qwen3Tokenizer
 from data.dataset import QwenDataset
 from torch.utils.data import random_split, DataLoader
+from data.dataset import FixedValidationDataset
 import torch
 from model.config_loader import load_config
 
@@ -57,13 +58,14 @@ from data.dataset import MemTokenDataset
 
 
 class QwenDataModule(L.LightningDataModule):
-    def __init__(self, train_bin_path, val_bin_path, context_length, batch_size, num_workers=0):
+    def __init__(self, train_bin_path, val_bin_path, context_length, batch_size,validation,  num_workers=0):
         super().__init__()
         self.train_bin_path = train_bin_path
         self.val_bin_path = val_bin_path
         self.context_length = context_length
         self.batch_size = batch_size
         self.num_workers = num_workers
+        self.validation = validation
 
     def setup(self, stage=None):
         self.train_dataset = MemTokenDataset(
@@ -71,10 +73,10 @@ class QwenDataModule(L.LightningDataModule):
             context_length=self.context_length,
             batch_size=self.batch_size,
         )
-        self.val_dataset = MemTokenDataset(
-            bin_path=self.val_bin_path,
-            context_length=self.context_length,
-            batch_size=self.batch_size,
+        self.val_dataset = FixedValidationDataset(
+            path=self.val_bin_path,
+            context_length=self.validation.context_length,
+            num_windows=self.validation.num_windows,
         )
 
     def train_dataloader(self):
@@ -88,8 +90,10 @@ class QwenDataModule(L.LightningDataModule):
     def val_dataloader(self):
         return DataLoader(
             self.val_dataset,
-            batch_size=None,
-            num_workers=self.num_workers,
+            batch_size=self.validation.batch_size,
+            shuffle=False,
+            drop_last=False,
+            num_workers=0,
             pin_memory=True,
         )
 

@@ -3,80 +3,196 @@ import torch
 import math
 import inspect
 from model.Qwen3 import Qwen3Model
-from model.tokenizer import Qwen3Tokenizer
+from model.config_loader import get_model_config
+from model.tokenizer import Qwen3Tokenizer, load_tokenizer
 from model.utils import calc_loss_batch, generate_and_print_sample
+from torch.nn.utils import clip_grads_with_norm_, get_total_norm
+from time import perf_counter
 
 from model.muon import Muon
-from omegaconf import OmegaConf
-DTYPE_MAP={
-    "float32": torch.float32, 
-    "float16": torch.float16, 
-    "bfloat16" : torch.bfloat16
-}
 
 class QwenModel(L.LightningModule) : 
     def __init__(self,config) : 
         super().__init__()
         self.config=config
-        model_config=OmegaConf.to_container(config.model, resolve=True)
-        model_config["dtype"]=DTYPE_MAP[model_config["dtype"]]
-        self.model=Qwen3Model(model_config)
+        self.model = Qwen3Model(get_model_config(config))
         self.token_seen=0
-        self.tokenizer=Qwen3Tokenizer()
+        self.tokenizer = load_tokenizer(config)
         self.start_context=config.training.generate_sample.start_context
         self.context_length=config.model.context_length
         self.save_hyperparameters()
         self.automatic_optimization=False
+        # to record the training metrics 
+        self.accumulation_steps = int(config.training.get("accumulation_steps", 1))
+        self.max_grad_norm = float(config.training.optimizer_kwargs.grad_clip)
 
+        self.logical_updates = 0
+        self.skipped_updates = 0
+        self.clipped_updates = 0
+
+        self._micro_batches = 0
+        self._window_tokens = 0
+        self._window_loss = 0.0
 
     def forward(self, inputs): 
         return self.model(inputs)
 
 
-    def training_step(self,batch, batch_idx) : 
-        optim_adamw, optim_muon=self.optimizers()
-        scheduler_adamw , scheduler_muon=self.lr_schedulers()
-        inputs, target= batch
-        device=inputs.device
+    def training_step(self, batch, batch_idx):
+        inputs, targets = batch
+        loss = calc_loss_batch(inputs, targets, self.model, inputs.device)
 
-        loss=calc_loss_batch(
-            inputs, target, self.model, device
+        tokens = targets.numel()
+        self.token_seen += tokens
+        self._window_tokens += tokens
+        self._window_loss += loss.detach().float()
+        self._micro_batches += 1
+        self.manual_backward(loss / self.accumulation_steps)
+
+        if self._micro_batches < self.accumulation_steps:
+            return loss.detach()
+
+        optimizers = self.optimizers()
+        parameters = [p for p in self.model.parameters() if p.grad is not None]
+        grad_norm = get_total_norm([p.grad for p in parameters])
+        mean_loss = self._window_loss / self._micro_batches
+
+        loss_ok, grad_ok = torch.isfinite(
+            torch.stack((mean_loss, grad_norm))
+        ).tolist()
+        skipped = not (loss_ok and grad_ok)
+
+        metrics = {
+            "update_skipped": float(skipped),
+            "nonfinite_loss": float(not loss_ok),
+            "nonfinite_grad_norm": float(not grad_ok),
+        }
+
+        if skipped:
+            self.skipped_updates += 1
+            self.print(f"Skipped update: finite loss={loss_ok}, finite grad norm={grad_ok}")
+        else:
+            for name, optimizer in zip(("adamw", "muon"), optimizers):
+                for index, group in enumerate(optimizer.param_groups):
+                    metrics[f"lr/{name}/group_{index}"] = group["lr"]
+
+            clipped = int((grad_norm > self.max_grad_norm).item())
+            clip_grads_with_norm_(parameters, self.max_grad_norm, grad_norm)
+
+            for optimizer in optimizers:
+                optimizer.step()
+            for scheduler in self.lr_schedulers():
+                scheduler.step()
+
+            self.logical_updates += 1
+            self.clipped_updates += clipped
+            metrics.update(
+                train_loss=mean_loss,
+                grad_norm_before_clip=grad_norm,
+                grad_clipped=float(clipped),
+                clipping_frequency=self.clipped_updates / self.logical_updates,
+                tokens_per_update=float(self._window_tokens),
+            )
+
+        for optimizer in optimizers:
+            optimizer.zero_grad(set_to_none=True)
+        self._micro_batches = 0
+        self._window_tokens = 0
+        self._window_loss = 0.0
+
+        metrics.update(
+            logical_updates=float(self.logical_updates),
+            tokens_seen=float(self.token_seen),
+            skipped_updates=float(self.skipped_updates),
         )
-        local_tokens=torch.tensor(inputs.numel(), device=self.device)
-        global_tokens=self.all_gather(local_tokens).sum()
+        metrics.update(self.performance_metrics())
+        self.log_dict(metrics, on_step=True, on_epoch=False)
+        return mean_loss if loss_ok else None
 
-        self.token_seen+=int(global_tokens.item())
+    def on_train_start(self):
+        self._performance_start = None
+        self._measure_after = self.logical_updates + 5
+        self._performance_window = 20
 
-        self.manual_backward(loss)
-        optim_adamw.step()
-        optim_muon.step()
+    def on_validation_start(self):
+        self._performance_start = None
 
-        optim_adamw.zero_grad(set_to_none=True)
-        optim_muon.zero_grad(set_to_none=True)
-        scheduler_adamw.step()
-        scheduler_muon.step()
+    def performance_metrics(self):
+        if self.logical_updates < self._measure_after:
+            return {}
 
-        self.log("lr_adamw", scheduler_adamw.get_last_lr()[0], on_step=True, prog_bar=True)
-        self.log("lr_muon", scheduler_muon.get_last_lr()[0], on_step=True, prog_bar=True)
-        self.log("token_seen" , float(self.token_seen), on_step=True, prog_bar=True, logger=True)
-        self.log("train_loss" , loss, on_step=True, on_epoch=True,  prog_bar=True, logger=True)
+        attempts = self.logical_updates + self.skipped_updates
+        start = self._performance_start
+        if start is not None and attempts - start[3] < self._performance_window:
+            return {}
 
-        return loss
+        cuda = self.device.type == "cuda"
+        if cuda:
+            torch.cuda.synchronize(self.device)
 
-    def validation_step(self,batch, batch_idx):
-        inputs, target= batch
-        loss=calc_loss_batch(
-            inputs, target, self.model, inputs.device
+        metrics = {}
+        if start is not None:
+            start_time, start_tokens, start_updates, _ = start
+            seconds = perf_counter() - start_time
+            tokens = self.token_seen - start_tokens
+            updates = self.logical_updates - start_updates
+
+            metrics["perf/tokens_per_second"] = tokens / seconds
+            if updates:
+                metrics["perf/seconds_per_update"] = seconds / updates
+
+            if cuda:
+                gib = 1024**3
+                metrics["perf/peak_allocated_gib"] = (
+                    torch.cuda.max_memory_allocated(self.device) / gib
+                )
+                metrics["perf/peak_reserved_gib"] = (
+                    torch.cuda.max_memory_reserved(self.device) / gib
+                )
+
+        if cuda:
+            torch.cuda.reset_peak_memory_stats(self.device)
+
+        self._performance_start = (
+            perf_counter(), self.token_seen, self.logical_updates, attempts
         )
+        return metrics
 
-        self.log("val_loss", loss, on_step=False, on_epoch=True, prog_bar=True, logger=True)
+    def validation_step(self, batch, batch_idx):
+        inputs, targets = batch
+
+        # Use the same FP32 evaluation for both training-precision runs.
+        with torch.autocast(device_type=inputs.device.type, enabled=False):
+            logits = self(inputs).float()
+            nll = torch.nn.functional.cross_entropy(
+                logits.flatten(0, 1),
+                targets.flatten(),
+                reduction="sum",
+            )
+
+        self._val_nll += nll.detach().double()
+        self._val_tokens += targets.numel()
         
+    def on_validation_epoch_start(self):
+        self._val_nll = torch.zeros((), dtype=torch.float64, device=self.device)
+        self._val_tokens = 0
+
     def on_validation_epoch_end(self):
         if self.trainer.sanity_checking:
             return
 
-        if not self.trainer.is_global_zero:
-            return
+        val_loss = self._val_nll / self._val_tokens
+        self.log_dict(
+            {
+                "val_loss": val_loss,
+                "val_perplexity": val_loss.exp(),
+                "val_tokens": float(self._val_tokens),
+                "val_at_update": float(self.logical_updates),
+                "val_at_tokens": float(self.token_seen),
+            },
+            on_step=False,
+            on_epoch=True,
+        )
         
         generate_and_print_sample(
             self.model, self.tokenizer, self.device, self.start_context, context_length=self.context_length

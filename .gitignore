@@ -14,3 +14,27 @@ wandb/
 checkpoints_medium/
 checkpoints_stage_2/
 data/hf_cache
+
+# Local tools
+.codex
+.env.*
+!.env.example
+
+# Experiment outputs
+lightning_logs/
+*.log
+
+# Model artifacts
+*.ckpt
+*.pt
+*.pth
+*.safetensors
+
+# Generated data
+data/**/*.bin
+data/**/*.parquet
+data/hf_cache/
+
+# Test cache
+.pytest_cache/
+Paper/

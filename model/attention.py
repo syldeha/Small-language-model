@@ -37,66 +37,66 @@ def apply_rope(x,cos, sin, offset=0) :
     return x_rotated.to(dtype=x.dtype)
 
 
-#approche 2
+# #approche 2
 
-def compute_rope_params_2(head_dim, theta_base=10_000, context_length=4096 , dtype=torch.float32):
+# def compute_rope_params_2(head_dim, theta_base=10_000, context_length=4096 , dtype=torch.float32):
 
-    assert head_dim % 2==0, "Embbedding dimension must be even"
+#     assert head_dim % 2==0, "Embbedding dimension must be even"
 
-    inv_freq=1/(theta_base**(torch.arange(0,head_dim, 2,dtype=dtype)[: head_dim//2].float()/head_dim)) #(head_dim//2, )
+#     inv_freq=1/(theta_base**(torch.arange(0,head_dim, 2,dtype=dtype)[: head_dim//2].float()/head_dim)) #(head_dim//2, )
 
-    positions=torch.arange(context_length, dtype=dtype) #(seq_len, )
-    angles=positions[:,None]*inv_freq[None, :]
+#     positions=torch.arange(context_length, dtype=dtype) #(seq_len, )
+#     angles=positions[:,None]*inv_freq[None, :]
 
-    cos=torch.cos(angles).repeat_interleave(2,dim=-1) #(seq_len , head_dim)
-    sin=torch.sin(angles).repeat_interleave(2,dim=-1)
+#     cos=torch.cos(angles).repeat_interleave(2,dim=-1) #(seq_len , head_dim)
+#     sin=torch.sin(angles).repeat_interleave(2,dim=-1)
 
-    return cos , sin
+#     return cos , sin
 
 
-def apply_rope_2(x,cos, sin, offset=0) : 
+# def apply_rope_2(x,cos, sin, offset=0) : 
 
-    batch_size, num_heads, seq_len, head_dim=x.shape  
-    assert head_dim %2 ==0 , "embedding dimension should be even"
+#     batch_size, num_heads, seq_len, head_dim=x.shape  
+#     assert head_dim %2 ==0 , "embedding dimension should be even"
 
-    x1=x[...,0::2]#(x0,x2,...,)
-    x2=x[...,1::2]  #(x1,x3,...,)
+#     x1=x[...,0::2]#(x0,x2,...,)
+#     x2=x[...,1::2]  #(x1,x3,...,)
 
-    cos=cos[offset:offset+seq_len,:].unsqueeze(0).unsqueeze(0) #(1,1,seq_len, head_dim)
-    sin=sin[offset:offset+seq_len, :].unsqueeze(0).unsqueeze(0) #(1,1 , seq_len, head_dim)
+#     cos=cos[offset:offset+seq_len,:].unsqueeze(0).unsqueeze(0) #(1,1,seq_len, head_dim)
+#     sin=sin[offset:offset+seq_len, :].unsqueeze(0).unsqueeze(0) #(1,1 , seq_len, head_dim)
 
-    rotated=torch.stack([-x2,x1], dim=-1).flatten(-2)
+#     rotated=torch.stack([-x2,x1], dim=-1).flatten(-2)
 
-    x_rotated=(x*cos)+(rotated*sin)
-    return x_rotated.to(dtype=x.dtype)
+#     x_rotated=(x*cos)+(rotated*sin)
+#     return x_rotated.to(dtype=x.dtype)
 
-class SinusoidalPositionalEncoding(nn.Module) : 
-    def __init__(self, seq_len, n_dim, dtype) :
-        super().__init__()
-        pos=torch.arange(seq_len)[:,None]
+# class SinusoidalPositionalEncoding(nn.Module) : 
+#     def __init__(self, seq_len, n_dim, dtype) :
+#         super().__init__()
+#         pos=torch.arange(seq_len)[:,None]
 
-        theta=torch.exp(torch.arange(0,n_dim,2 ,dtype=dtype)/n_dim)*-torch.log(torch.tensor(10000.0))
-        pos_theta=self.pos/theta[None, :]
-        positional_encode=torch.zeros(seq_len,n_dim)
-        positional_encode[:,0::2]=torch.cos(pos_theta)
-        positional_encode[:,1::2]=torch.sin(pos_theta)
+#         theta=torch.exp(torch.arange(0,n_dim,2 ,dtype=dtype)/n_dim)*-torch.log(torch.tensor(10000.0))
+#         pos_theta=self.pos/theta[None, :]
+#         positional_encode=torch.zeros(seq_len,n_dim)
+#         positional_encode[:,0::2]=torch.cos(pos_theta)
+#         positional_encode[:,1::2]=torch.sin(pos_theta)
 
-        self.register_buffer('positional_encode', positional_encode)
+#         self.register_buffer('positional_encode', positional_encode)
 
-    def forward(self, x , offset) : 
-        seq_len, _,_=x.shape
-        return self.positional_encode[offset:offset+seq_len]
+#     def forward(self, x , offset) : 
+#         seq_len, _,_=x.shape
+#         return self.positional_encode[offset:offset+seq_len]
 
-class LearnPositionalEncoding(nn.Module) : 
-    def __init__(self, n_dim,seq_len) : 
-        super.__init__()
-        self.Embedding_layer=nn.Embedding(seq_len, n_dim)
+# class LearnPositionalEncoding(nn.Module) : 
+#     def __init__(self, n_dim,seq_len) : 
+#         super.__init__()
+#         self.Embedding_layer=nn.Embedding(seq_len, n_dim)
 
-    def forward(self, x) : 
-        # x shape = (batch_size, seq_len,n_dim)
-        batch_size, seq_len, n_dim=x.shape
-        positions=torch.arange(seq_len, x.device, dtype=x.dtype).unsqueeze(0)
-        return self.Embedding_layer(positions)
+#     def forward(self, x) : 
+#         # x shape = (batch_size, seq_len,n_dim)
+#         batch_size, seq_len, n_dim=x.shape
+#         positions=torch.arange(seq_len, x.device, dtype=x.dtype).unsqueeze(0)
+#         return self.Embedding_layer(positions)
     
 
 

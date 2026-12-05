@@ -77,7 +77,7 @@ def generate_text_stream (model ,idx, max_new_tokens,tokenizer, context_length,d
 
     return idx
 
-def generate_text_stream_top_k (model ,idx, max_new_tokens,tokenizer, context_length,device, top_k=5, temperature=0.5) : 
+def generate_text_stream_top_k (model ,idx, max_new_tokens,tokenizer, context_length,device, top_k=5, temperature=0.5,stop_token_id=None) : 
     """
     idx : (n_batch , n_tokens)
 
@@ -90,6 +90,8 @@ def generate_text_stream_top_k (model ,idx, max_new_tokens,tokenizer, context_le
     print("Input_text: \n ")
     print(tokenizer.decode(idx[0].tolist()), end="")
     print("\n ")
+    if stop_token_id is None:
+        stop_token_id = tokenizer.eos_token_id
     for _ in range(max_new_tokens) : 
         idx_cond=idx[:, -context_length:]
         logits=model(idx_cond)[:,-1,:]
@@ -109,7 +111,7 @@ def generate_text_stream_top_k (model ,idx, max_new_tokens,tokenizer, context_le
         else : 
             idx_new=torch.argmax(logits, dim=-1, keepdim=True)
 
-        if idx_new.item()== tokenizer.eos_token_id : 
+        if idx_new.item() == stop_token_id:
             break
         generate_count+=1
         idx=torch.cat([idx, idx_new], dim=1)
@@ -218,7 +220,8 @@ def generate_and_print_sample(model, tokenizer, device, start_context, context_l
             max_new_tokens=50, 
             context_length=context_length,
             tokenizer=tokenizer,
-            device=device
+            device=device,
+            stop_token_id=getattr(tokenizer, "document_end_id", tokenizer.eos_token_id)
                       )
         decoded_text=token_ids_to_text(token_ids, tokenizer)
         print(decoded_text.replace("\n"," "))

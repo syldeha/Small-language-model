@@ -108,3 +108,52 @@ class Qwen3Tokenizer:
         return s
 
 
+import json
+from pathlib import Path
+
+from tokenizers import Tokenizer
+
+
+class LFMTokenizer:
+    def __init__(self, tokenizer_dir: str | Path):
+        tokenizer_dir = Path(tokenizer_dir)
+        self._tokenizer = Tokenizer.from_file(
+            str(tokenizer_dir / "tokenizer.json")
+        )
+        metadata = json.loads(
+            (tokenizer_dir / "tokenizer_config.json").read_text(encoding="utf-8")
+        )
+
+        self.vocab_size = self._tokenizer.get_vocab_size(with_added_tokens=True)
+        self.pad_token_id = self._id(metadata["pad_token"])
+        self.bos_token_id = self._id(metadata["bos_token"])
+        self.eos_token_id = self._id(metadata["eos_token"])
+        self.document_end_id = self._id("<|endoftext|>")
+
+    def _id(self, token: str) -> int:
+        token_id = self._tokenizer.token_to_id(token)
+        if token_id is None:
+            raise ValueError(f"Unknown special token {token!r}")
+        return token_id
+
+    def encode(self, text: str, *, add_bos: bool = False) -> list[int]:
+        return self._tokenizer.encode(text, add_special_tokens=add_bos).ids
+
+    def encode_document(self, text: str) -> list[int]:
+        return [*self.encode(text), self.document_end_id]
+
+    def decode(self, ids: list[int], *, skip_special_tokens: bool = False) -> str:
+        return self._tokenizer.decode(ids, skip_special_tokens=skip_special_tokens)
+
+
+def load_tokenizer(config) -> LFMTokenizer:
+    project_root = Path(__file__).resolve().parents[1]
+    tokenizer = LFMTokenizer(project_root / config.tokenizer.directory)
+
+    if tokenizer.vocab_size != config.model.vocab_size:
+        raise ValueError(
+            f"Tokenizer vocabulary has {tokenizer.vocab_size} entries, "
+            f"but model.vocab_size is {config.model.vocab_size}."
+        )
+
+    return tokenizer
