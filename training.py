@@ -59,11 +59,14 @@ early_stopping_callback = EarlyStopping(
     mode=config.Trainer.callbacks.early_stopping.mode,
 )
 
-
+callbacks = []
+if config.Trainer.enable_checkpointing : 
+    callbacks.append(checkpoint_callback)
 #next test 
 trainer = L.Trainer(
     accelerator="gpu" if torch.cuda.is_available() else "cpu",
     devices=config.Trainer.devices,
+    enable_progress_bar= False , 
     max_steps=config.Trainer.max_steps,
     limit_val_batches=config.Trainer.limit_val_batches,
     log_every_n_steps=config.Trainer.log_every_n_steps,
@@ -74,7 +77,7 @@ trainer = L.Trainer(
     accumulate_grad_batches=config.Trainer.accumulate_grad_batches,
     precision=config.Trainer.precision,
     logger=[csv_logger,wandb_logger],
-    callbacks=[checkpoint_callback],
+    callbacks=callbacks,
 )
 
 trainer.fit(

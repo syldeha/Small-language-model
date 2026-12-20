@@ -58,7 +58,7 @@ class Qwen3Model(nn.Module) :
 
 
 
-    def forward(self, in_idx, cache=None) : 
+    def forward(self, in_idx, cache=None, return_hidden=False) : 
         tok_embs=self.tok_emb(in_idx)
         x=tok_embs
 
@@ -88,7 +88,8 @@ class Qwen3Model(nn.Module) :
             if cache is not None : 
                 cache.update(idx, new_blk_cache)
         x=self.final_norm(x)
-
+        if return_hidden : 
+            return x
         logits=self.out_head(x.to(self.cfg["dtype"]))
         return logits
         

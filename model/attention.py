@@ -245,9 +245,9 @@ class FlashGroupQueryAttention(nn.Module) :
 
         context=torch.nn.functional.scaled_dot_product_attention(
             queries,keys,values, 
-            attn_mask=~mask,
+            attn_mask=None ,
             dropout_p=0.0, 
-            is_causal=False,
+            is_causal=True,
             # enable_gqa=True, 
             scale=self.head_dim**(-0.5)
         )

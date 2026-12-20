@@ -30,16 +30,17 @@ tokenizer:
   directory: tokenizer_liquid
   
 training:
-  accumulation_steps: 8
+  accumulation_steps: 2
   generate_sample:
     start_context: 'Cameroun is  '
-  load_checkpoint: null
+
+  load_checkpoint : null 
   lr_scheduler_kwargs:
     type_lr: cosine
     init_lr: 0.0006
     min_lr: 6.0e-05
-    warmup_steps: 5
-    total_steps: 50
+    warmup_steps: 100
+    total_steps: 1000
   optimizer_kwargs:
     type: AdamW
     betas:
@@ -62,30 +63,30 @@ training:
 
 dataset:
   dataset_by_path: the-verdict.txt
-  train_bin_path: data/smoke_liquid_512/train.bin
-  val_bin_path: data/smoke_liquid_512/val.bin
+  train_bin_path: data/test_liquid/train.bin
+  val_bin_path: data/test_liquid/val.bin
   dataloader_kwargs:
-    batch_size: 4
+    batch_size: 16
     num_workers: 0
     max_length: 512
     stride: 512
     tokenizer: null
   validation:
     context_length: 512
-    num_windows: 2
-    batch_size: 1
+    num_windows: 128
+    batch_size: 4
 
 Trainer:
-  max_steps: 100  # 50 steps <==> 50 parameters update steps , (num_batches(B)*num_grad_accumulation(A)*Seq_len(T)) tokens  (ABT tokens) per update parameters
+  max_steps: 2000  # 50 steps <==> 50 parameters update steps , (num_batches(B)*num_grad_accumulation(A)*Seq_len(T)) tokens  (ABT tokens) per update parameters
   log_every_n_steps: 1
-  val_check_interval: 200
+  val_check_interval: 400
   limit_val_batches: 1.0
   logger: true
-  enable_checkpointing: true
-  default_root_dir: ./checkpoints_medium/smoke_fp32/
+  enable_checkpointing: false
+  default_root_dir: ./checkpoints_medium/expB1/
   devices: 1
   accumulate_grad_batches: 1
-  precision: "32-true"
+  precision: "bf16-mixed"
   checkpoint:
     monitor: val_loss
     mode: min

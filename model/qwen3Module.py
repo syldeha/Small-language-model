@@ -5,7 +5,7 @@ import inspect
 from model.Qwen3 import Qwen3Model
 from model.config_loader import get_model_config
 from model.tokenizer import Qwen3Tokenizer, load_tokenizer
-from model.utils import calc_loss_batch, generate_and_print_sample
+from model.utils import calc_loss_batch, generate_and_print_sample , chunked_cross_entropy
 from torch.nn.utils import clip_grads_with_norm_, get_total_norm
 from time import perf_counter
 
@@ -16,6 +16,7 @@ class QwenModel(L.LightningModule) :
         super().__init__()
         self.config=config
         self.model = Qwen3Model(get_model_config(config))
+        self.model.compile()
         self.token_seen=0
         self.tokenizer = load_tokenizer(config)
         self.start_context=config.training.generate_sample.start_context
@@ -41,6 +42,8 @@ class QwenModel(L.LightningModule) :
     def training_step(self, batch, batch_idx):
         inputs, targets = batch
         loss = calc_loss_batch(inputs, targets, self.model, inputs.device)
+        # hidden = self.model(inputs, return_hidden=True)
+        # loss = chunked_cross_entropy(hidden, targets, self.model.out_head.weight)
 
         tokens = targets.numel()
         self.token_seen += tokens
@@ -107,12 +110,23 @@ class QwenModel(L.LightningModule) :
         )
         metrics.update(self.performance_metrics())
         self.log_dict(metrics, on_step=True, on_epoch=False)
+        paired_updates = self.global_step // len(optimizers)
+        if not skipped and paired_updates % 100 == 0:
+            total_updates = self.trainer.max_steps // len(optimizers)
+            rate = metrics.get("perf/tokens_per_second")
+            throughput = f" | Training {rate:,.0f} tokens/s" if rate is not None else ""
+
+            self.print(
+                f"Paired updates {paired_updates:,}/{total_updates:,} | "
+                f"Tokens since launch {self.token_seen:,}"
+                f"{throughput}"
+            )
         return mean_loss if loss_ok else None
 
     def on_train_start(self):
         self._performance_start = None
         self._measure_after = self.logical_updates + 5
-        self._performance_window = 20
+        self._performance_window = 1
 
     def on_validation_start(self):
         self._performance_start = None
@@ -137,9 +151,17 @@ class QwenModel(L.LightningModule) :
             tokens = self.token_seen - start_tokens
             updates = self.logical_updates - start_updates
 
-            metrics["perf/tokens_per_second"] = tokens / seconds
+            # metrics["perf/tokens_per_second"] = tokens / seconds
+            metrics.update(
+                        {
+                            "perf/window_seconds": seconds,
+                            "perf/window_tokens": tokens,
+                            "perf/window_updates": updates,
+                            "perf/tokens_per_second": tokens / seconds,
+                        }
+                                )
             if updates:
-                metrics["perf/seconds_per_update"] = seconds / updates
+                metrics["perf/seconds_per_update"] = seconds / updates       
 
             if cuda:
                 gib = 1024**3
@@ -263,6 +285,7 @@ class QwenModel(L.LightningModule) :
             momentum=muon_config.momentum, 
             nesterov=muon_config.nesterov,
             ns_steps=muon_config.ns_steps, 
+            compile_backend=True,
 
         )
 
@@ -270,7 +293,8 @@ class QwenModel(L.LightningModule) :
             adamw_params , 
             lr=adamw_config.lr, 
             betas=adamw_config.betas, 
-            weight_decay=adamw_config.weight_decay
+            weight_decay=adamw_config.weight_decay, 
+            fused=True
         )
 
         total_steps=self.config.training.lr_scheduler_kwargs.total_steps

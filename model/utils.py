@@ -1,5 +1,20 @@
 import torch
 from tqdm import tqdm
+from torch.utils.checkpoint import checkpoint 
+
+
+def chunk_loss(h, y, weight) : 
+    logits = torch.nn.functional.linear(h , weight) # (chunk ,vocab)
+    return torch.nn.functional.cross_entropy(logits.float(), y, reduction='sum')
+
+def chunked_cross_entropy(hidden, targets, weight, chunk_size = 1024) : 
+    h = hidden.flatten(0,1) #(B*T, emb_dim)
+    y = targets.flatten() #(B*T, )
+    total = 0.0 
+    for h_c, y_c in zip(h.split(chunk_size), y.split(chunk_size)) : 
+        total =total +checkpoint(chunk_loss, h_c, y_c, weight, use_reentrant=False)
+
+    return total/y.numel()
 
 class KVCache : 
     def __init__(self, n_layers) : 
