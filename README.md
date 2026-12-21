@@ -61,13 +61,30 @@ A **282.9M-parameter causal Transformer** built in PyTorch for training from ran
 
 **Training plan**
 
-1. **Small GPU sanity run.** Compare FP32 and BF16 mixed-precision training, checking loss, gradients, numerical stability, throughput, and memory.
+1. **Small GPU sanity run.** Compare FP32 and BF16 mixed-precision training, checking loss, gradients, numerical stability, throughput, and memory. *Completed, see the results below.*
 2. **Fixed evaluation.** Freeze held-out documents and scoring settings, then verify repeatable validation loss and perplexity.
 3. **Checkpoint continuation.** Compare uninterrupted and resumed training with optimizer, scheduler, random, data-position, and progress states restored.
 4. **WSD experiment.** Test MiniCPM's Warmup Stable Decay approach, validating warmup, a stable learning rate, a full checkpoint before decay, and separate continuation and decay branches.
 5. **5B-token pretraining.** Train on the prepared corpus after completing the validation checks, with periodic evaluation and recoverable checkpoints.
 
 Detailed acceptance checks are maintained in the [pretraining checklist](PRETRAINING_CHECKLIST.md).
+
+**Step 1 results: 4× faster training, same learning**
+
+The same model was trained in FP32 and in BF16 mixed precision on one RTX 4000 Ada (20 GB). The losses stayed almost identical (5.441 and 5.439 on validation after 400 updates), so BF16 was kept. The speedups were then added one at a time:
+
+| Version | Tokens/s | vs FP32 | Peak memory | Val. loss at update 100 |
+| --- | ---: | ---: | ---: | ---: |
+| FP32 | 6,001 | 1.0× | 7.8 GiB | 6.670 |
+| + BF16 mixed precision | 14,769 | 2.5× | 7.3 GiB | 6.671 |
+| + Causal attention without a mask | 15,516 | 2.6× | 7.3 GiB | 6.667 |
+| + `torch.compile` | 19,190 | 3.2× | 6.4 GiB | 6.662 |
+| + Larger micro-batch (4 → 16) | 22,502 | 3.7× | 13.4 GiB | 6.670 |
+| + Compiled Muon and fused AdamW | **24,075** | **4.0×** | 13.4 GiB | 6.666 |
+
+Every version uses 16,384 tokens per update. A full run of 1,000 updates confirmed the result: the final validation loss is 4.737 with all the speedups, against 4.735 for the first BF16 version, and a loss of 4.85 takes about 9 minutes of training instead of about 15.
+
+Chunked cross-entropy and an FP8 output layer were also tested, but both were slower. Full log: [EXPERIMENTS.md](EXPERIMENTS.md).
 
 **References**
 

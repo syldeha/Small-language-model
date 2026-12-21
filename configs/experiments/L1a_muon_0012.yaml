@@ -1,0 +1,100 @@
+# L1a_muon_0012: Muon learning rate x2
+# Project configuration for the 16-layer Stage 1 model.
+
+setting:
+  seed: 2000
+  os_environ:
+    WANDB_RUN_ID: null
+    CUDA_VISIBLE_DEVICES: 0
+    device: cpu
+  wandb_config:
+    project: LLMProject_medium
+    name: L1a_muon_0012
+
+model:
+  vocab_size: 64400
+  emb_dim: 1024
+  n_heads: 16
+  n_layers: 16
+  hidden_dim: 2048
+  head_dim: 64
+  qk_norm: true
+  n_kv_groups: 8
+  rope_base: 1000000
+  dtype: float32
+  context_length: 512
+  kwargs: null
+  config_path: null
+  load_pretrained: false
+
+tokenizer:
+  directory: tokenizer_liquid
+  
+training:
+  accumulation_steps: 2
+  generate_sample:
+    start_context: 'Cameroun is  '
+
+  load_checkpoint : null 
+  lr_scheduler_kwargs:
+    type_lr: cosine
+    init_lr: 0.0006
+    min_lr: 6.0e-05
+    warmup_steps: 100
+    total_steps: 1000
+  optimizer_kwargs:
+    type: AdamW
+    betas:
+    - 0.9
+    - 0.95
+    weight_decay: 0.1
+    grad_clip: 1.0
+    adamw:
+      weight_decay: 0.0
+      lr: 0.0006
+      betas:
+      - 0.9
+      - 0.95
+    muon:
+      weight_decay: 0.1
+      lr: 0.0012
+      momentum: 0.95
+      nesterov: true
+      ns_steps: 5
+
+dataset:
+  dataset_by_path: the-verdict.txt
+  train_bin_path: data/test_liquid/train.bin
+  val_bin_path: data/test_liquid/val.bin
+  dataloader_kwargs:
+    batch_size: 16
+    num_workers: 0
+    max_length: 512
+    stride: 512
+    tokenizer: null
+  validation:
+    context_length: 512
+    num_windows: 128
+    batch_size: 4
+
+Trainer:
+  max_steps: 2000  # 50 steps <==> 50 parameters update steps , (num_batches(B)*num_grad_accumulation(A)*Seq_len(T)) tokens  (ABT tokens) per update parameters
+  log_every_n_steps: 1
+  val_check_interval: 400
+  limit_val_batches: 1.0
+  logger: true
+  enable_checkpointing: false
+  default_root_dir: ./checkpoints_medium/L1a_muon_0012/
+  devices: 1
+  accumulate_grad_batches: 1
+  precision: "bf16-mixed"
+  checkpoint:
+    monitor: val_loss
+    mode: min
+    save_top_k: 1
+    save_last: False
+  callbacks:
+    early_stopping:
+      monitor: val_loss
+      patience: 3
+      mode: min

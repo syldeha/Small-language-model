@@ -86,7 +86,7 @@ There are two ways to win, and each has its own test:
 
 - [ ] **X1. N-gram memory (Engram).** Add a lookup table of 2- and 3-token patterns to two layers. Train the table with AdamW, not Muon. Compare with a plain model of equal parameter count.
 - [x] **X2. FP8 output layer: ruled out for now.** Timed on 2026-12-20 for 8,192 tokens, forward and backward: 48 ms in BF16, 73 ms in FP8 including conversions (simple version, not compiled). Other layers weren't tested.
-- [ ] **X3. Gated delta attention.** Only worth trying with a context of 4K tokens or more.
+
 
 ## Results
 
@@ -103,6 +103,7 @@ There are two ways to win, and each has its own test:
 | S8b | 2026-12-20 | | Chunked loss (1,024 tokens) + 32 × 1 (`exp_s5/version_0`) | 17,579 | 1.19× | 12.9 | no validation | | no, 22% slower than S4b |
 | S3a | 2026-12-20 | | S4b + `compile_backend=True` in Muon | 23,493 | 1.59× | 13.4 | 6.6589 (100) | | yes |
 | S3b | 2026-12-20 | | S3a + `fused=True` in AdamW (`exp_s3b/version_1`) | 24,075 | 1.63× | 13.4 | 6.6661 (100) | | yes |
+| B1 | 2026-12-20 | 31fe609 | Test B: full run with S1 to S3b (`expB1/version_0`) | 23,790 | 1.61× | 13.4 | 4.7366 (1000) | 9.2 min | **new baseline** |
 
 ## Before the long run
 

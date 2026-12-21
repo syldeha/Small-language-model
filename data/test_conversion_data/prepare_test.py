@@ -2,6 +2,7 @@ from pathlib import Path
 import os
 from model.config_loader import load_config
 from model.tokenizer import load_tokenizer
+from datasets import Dataset, load_dataset
 
 NUM_PROC = max(1, os.cpu_count()// 2)
 
@@ -12,15 +13,16 @@ from tqdm import tqdm
 from model.tokenizer import Qwen3Tokenizer
 
 
-DATASET_NAME = "Skylion007/openwebtext"
+# DATASET_NAME = "Skylion007/openwebtext"
+DATASET_NAME = "HuggingFaceFW/fineweb-edu"
 # OUTPUT_DIR = Path("./data/openweb")
 CACHE_DIR = Path("./data/hf_cache")
 
 # TRAIN_BIN = OUTPUT_DIR / "train.bin"
 # VAL_BIN = OUTPUT_DIR / "val.bin"
 
-VAL_RATIO = 0.005
-SEED = 2357
+VAL_RATIO = 0.01
+SEED = 2000
 # NUM_PROC = 8
 TOTAL_BATCHES_TO_WRITE = 1024
 
@@ -49,11 +51,13 @@ def write_split_to_bin(dset, out_path: Path):
 
     dtype = np.uint16
     arr = np.memmap(out_path, dtype=dtype, mode="w+", shape=(arr_len,))
+    num_shards = min(TOTAL_BATCHES_TO_WRITE, len(dset))
+
 
     idx = 0
-    for batch_idx in tqdm(range(TOTAL_BATCHES_TO_WRITE), desc=f"writing {out_path.name}"):
+    for batch_idx in tqdm(range(num_shards), desc=f"writing {out_path.name}"):
         shard = dset.shard(
-            num_shards=TOTAL_BATCHES_TO_WRITE,
+            num_shards=num_shards,
             index=batch_idx,
             contiguous=True,
         ).with_format("numpy")
@@ -79,11 +83,24 @@ if __name__ == "__main__":
         path.parent.mkdir(parents=True, exist_ok=True)
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
-    dataset = load_dataset(DATASET_NAME, cache_dir=str(CACHE_DIR))
-    splits = dataset["train"].train_test_split(
-        test_size=VAL_RATIO,
-        seed=SEED,
-        shuffle=True,
+    # dataset = load_dataset(DATASET_NAME, cache_dir=str(CACHE_DIR))
+    # splits = dataset["train"].train_test_split(
+    #     test_size=VAL_RATIO,
+    #     seed=SEED,
+    #     shuffle=True,
+    # )
+    stream = load_dataset(
+        DATASET_NAME , 
+        name = "sample-10BT", 
+        split= "train", 
+        streaming = True , 
+    )
+    sample   = stream.shuffle(seed=SEED , buffer_size = 10_000).take(50_000)
+    dataset = Dataset.from_dict( {"text" : [row["text"] for row in sample ]})
+    splits  = dataset.train_test_split(
+        test_size = VAL_RATIO , 
+        seed=SEED , 
+        shuffle = True 
     )
 
     tokenized = splits.map(
