@@ -288,9 +288,13 @@ class QwenModel(L.LightningModule) :
             compile_backend=True,
 
         )
+        x0_params = [self.model.x0_scale]
+        adamw_params = [p for p in adamw_params if p is not self.model.x0_scale]
 
         optimizers_adamw=torch.optim.AdamW(
-            adamw_params , 
+            [
+                {"params" : adamw_params} , {"params" : x0_params , "lr": 0.02}
+            ],
             lr=adamw_config.lr, 
             betas=adamw_config.betas, 
             weight_decay=adamw_config.weight_decay, 

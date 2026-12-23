@@ -12,6 +12,7 @@ class Qwen3Model(nn.Module) :
         self.trf_blocks=torch.nn.ModuleList(
             [TransformerBlock(cfg) for _ in range(cfg["n_layers"])]
         )
+        self.x0_scale = nn.Parameter(torch.zeros(cfg['n_layers']))
         self.final_norm=RMSNorm(cfg["emb_dim"])
         self.out_head=torch.nn.Linear(cfg["emb_dim"], cfg["vocab_size"],bias=False, dtype=cfg["dtype"])
 
@@ -34,9 +35,6 @@ class Qwen3Model(nn.Module) :
         self.cfg=cfg
         self.current_pos=0
 
-        # self.diagnostic_token_ids = sorted(
-        #     set(self.tokenizer.encode("The capital of France is"))
-        # )
 
         self.apply(self._init_weights)
 
@@ -61,6 +59,7 @@ class Qwen3Model(nn.Module) :
     def forward(self, in_idx, cache=None, return_hidden=False) : 
         tok_embs=self.tok_emb(in_idx)
         x=tok_embs
+        x0 = nn.functional.rms_norm(tok_embs, (tok_embs.shape[-1],), eps=1e-6)
 
         num_tokens=x.shape[1]
         if cache is not None :
@@ -83,8 +82,8 @@ class Qwen3Model(nn.Module) :
 
         for idx, block in enumerate(self.trf_blocks) : 
             blk_cache=cache.get(idx) if cache else None
-            x,new_blk_cache=block(x, mask, self.cos, self.sin, start_pos=pos_start, cache=blk_cache)
-
+            x = x + self.x0_scale[idx]*x0
+            x,new_blk_cache=block(x, mask, self.cos, self.sin, start_pos=pos_start, cache=blk_cache) 
             if cache is not None : 
                 cache.update(idx, new_blk_cache)
         x=self.final_norm(x)

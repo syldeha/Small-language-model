@@ -77,7 +77,7 @@ There are two ways to win, and each has its own test:
 - [ ] **L3. Learning-rate schedule.** Compare cosine with warmup, constant, then decay (WSD). With WSD, training can be extended from the checkpoint saved before the decay.
 - [ ] **L4. Tokens per update.** Try 8,192 and 32,768 at equal total tokens. The learning rate may need adjusting.
 - [x] **L5. ReLU² instead of SwiGLU.** At `model/FFN.py:42`, replace the gated pair (`fc1`, `fc2`) with one layer followed by `relu(x)**2`, then `fc3`. Use `hidden_dim: 3072` to keep the same number of parameters. nanochat found SwiGLU worse on steps, time and compute.
-- [ ] **L6. Token embedding shortcut to every layer.** Before each block, add back the normalized token embedding times a learnable number (`x0_scale`, one per layer, starting at 0), in `model/Qwen3.py`. Give it its own AdamW group with a learning rate of 0.2. Measured on the BF16 checkpoint: the embedding has a size of 0.023, against 11.6 after layer 1 and 76.6 after layer 16. nanochat: 0.0057 bits per byte better at 16 layers. (This replaces the earlier note about scaling the residual itself, which only added a small extra gain there.)
+- [x] **L6. Token embedding shortcut to every layer.** Before each block, add back the normalized token embedding times a learnable number (`x0_scale`, one per layer, starting at 0), in `model/Qwen3.py`. Give it its own AdamW group with a learning rate of 0.2. Measured on the BF16 checkpoint: the embedding has a size of 0.023, against 11.6 after layer 1 and 76.6 after layer 16. nanochat: 0.0057 bits per byte better at 16 layers. (This replaces the earlier note about scaling the residual itself, which only added a small extra gain there.)
 - [ ] **L7. Cautious weight decay.** At `model/muon.py:110`, shrink a weight only where the update also moves it towards zero (`p * g > 0`). nanochat calls it a solid improvement.
 - [ ] **L8. Value embeddings.** Add a second token embedding to the attention values (`model/attention.py:217`) in some layers. Put `tok_emb` in its name so that AdamW trains it. It adds parameters, so compare by time to the target loss.
 - [ ] **L9. Better data (ClimbMix).** nanochat's biggest gain: 27% less time than with FineWeb-Edu. Score it on the current `val.bin`, or the losses can't be compared. Non-commercial license, and it needs disk space.
@@ -106,6 +106,7 @@ There are two ways to win, and each has its own test:
 | B1 | 2026-12-20 | 31fe609 | Test B: full run with S1 to S3b (`expB1/version_0`) | 23,790 | 1.61× | 13.4 | 4.7366 (1000) | 9.2 min | **new baseline** |
 | L1a | 2026-12-21 | 49ab550 | Muon learning rate 0.0012 (`exp_L1a/version_0`, shared RTX 3090) | not comparable | – | 13.4 | 4.7537 (1000) | | no, 0.017 worse than B1 |
 | L5 | 2026-12-21 | 49ab550 + edits | ReLU² with `hidden_dim` 3072 (`exp_L5_relu2/version_0`, shared RTX 3090) | not comparable | – | 13.4 | 4.7296 (1000) | | tie: 0.007 better than B1, lead shrinking from 0.050 at update 200 |
+| L6 | 2026-12-23 | 1b643de + edits | Token embedding shortcut, `x0_scale` with AdamW lr 0.02 (`exp_L6_x0_scale/version_0`, RTX 3090 alone) | 20957 (RTX 3090) | – | 13.4 | 4.6796 (1000) | update 733 vs 798 | **yes, 0.057 better than B1** |
 
 ## Before the long run
 

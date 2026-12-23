@@ -32,16 +32,17 @@ class FeedForward(nn.Module) :
         super().__init__()
         self.fc1=nn.Linear(in_features=cfg["emb_dim"], out_features=cfg["hidden_dim"], bias=False ,dtype=cfg["dtype"])
         self.fc3=nn.Linear(in_features=cfg["hidden_dim"], out_features=cfg["emb_dim"] , bias=False ,dtype=cfg["dtype"])
-        # self.fc2=nn.Linear(in_features=cfg["emb_dim"] , out_features=cfg["hidden_dim"] , bias=False ,dtype=cfg["dtype"])
+        self.fc2=nn.Linear(in_features=cfg["emb_dim"] , out_features=cfg["hidden_dim"] , bias=False ,dtype=cfg["dtype"])
         self.dtype=cfg["dtype"]
 
     def forward(self, x): 
         #x shape=(batch_size ,seq_len, emb_dim)
         # x=x.to(self.dtype)
 
-        # gate=nn.functional.silu(self.fc1(x)) #(B,T,hidden_dim)
-        # content=self.fc2(x)
-        x = nn.functional.relu(self.fc1(x)).square() # #(B,T,hidden_dim)
+        gate=nn.functional.silu(self.fc1(x)) #(B,T,hidden_dim)
+        content=self.fc2(x)
+        # x = nn.functional.relu(self.fc1(x)).square() # #(B,T,hidden_dim)
+        x= gate*content 
         output=self.fc3(x)
 
         return output
