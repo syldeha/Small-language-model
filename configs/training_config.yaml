@@ -15,7 +15,7 @@ model:
   emb_dim: 1024
   n_heads: 16
   n_layers: 16
-  hidden_dim: 2048
+  hidden_dim: 3072
   head_dim: 64
   qk_norm: true
   n_kv_groups: 8
@@ -83,7 +83,7 @@ Trainer:
   limit_val_batches: 1.0
   logger: true
   enable_checkpointing: false
-  default_root_dir: ./checkpoints_medium/exp_L6_x0_scale/
+  default_root_dir: ./checkpoints_medium/exp_L7_weight_decay/
   devices: 1
   accumulate_grad_batches: 1
   precision: "bf16-mixed"

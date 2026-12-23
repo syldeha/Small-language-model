@@ -107,6 +107,7 @@ There are two ways to win, and each has its own test:
 | L1a | 2026-12-21 | 49ab550 | Muon learning rate 0.0012 (`exp_L1a/version_0`, shared RTX 3090) | not comparable | – | 13.4 | 4.7537 (1000) | | no, 0.017 worse than B1 |
 | L5 | 2026-12-21 | 49ab550 + edits | ReLU² with `hidden_dim` 3072 (`exp_L5_relu2/version_0`, shared RTX 3090) | not comparable | – | 13.4 | 4.7296 (1000) | | tie: 0.007 better than B1, lead shrinking from 0.050 at update 200 |
 | L6 | 2026-12-23 | 1b643de + edits | Token embedding shortcut, `x0_scale` with AdamW lr 0.02 (`exp_L6_x0_scale/version_0`, RTX 3090 alone) | 20957 (RTX 3090) | – | 13.4 | 4.6796 (1000) | update 733 vs 798 | **yes, 0.057 better than B1** |
+| L6+L5 | 2026-12-23 | e0f02df + edits | Shortcut + ReLU² (`exp_L6_relu_2/version_0`, RTX 3090 alone) | 21252 (L6: 20954) | 1.01× vs L6 | 13.4 | 4.6759 (1000) | | tie: 0.004 better than L6 |
 
 ## Before the long run
 
