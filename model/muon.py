@@ -101,12 +101,8 @@ class Muon(torch.optim.Optimizer):
 
                 if nesterov: 
                         g=g.add(buf, alpha=momentum) #G_t_tilde=_t+\mu*B_t
-                if g.size(0)== 3*g.size(1) : #split grouped QKV parameters
-                    g=torch.cat([self.compile_zeropower(g1, steps=ns_steps) for g1 in g.split(g.size(1))])
-                    scale=g.size(1)**0.5
-                else:
-                    g=self.compile_zeropower(g, steps=ns_steps)
-                    scale = max(g.size(0), g.size(1))**0.5 # scale to have update.square().mean() == 1
+                g=self.compile_zeropower(g, steps=ns_steps)
+                scale = max(g.size(0), g.size(1))**0.5 # scale to have update.square().mean() == 1
                 p.mul_(1-lr*weight_decay)
                 p.add_(g, alpha=-lr * scale)
                 
