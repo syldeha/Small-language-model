@@ -103,7 +103,9 @@ class Muon(torch.optim.Optimizer):
                         g=g.add(buf, alpha=momentum) #G_t_tilde=_t+\mu*B_t
                 g=self.compile_zeropower(g, steps=ns_steps)
                 scale = max(g.size(0), g.size(1))**0.5 # scale to have update.square().mean() == 1
-                p.mul_(1-lr*weight_decay)
+                mask = (g*p)>0 # same sign : the update moves p towards 0
+
+                p.mul_(1-lr*weight_decay*mask)
                 p.add_(g, alpha=-lr * scale)
                 
         return loss

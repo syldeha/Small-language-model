@@ -78,7 +78,7 @@ There are two ways to win, and each has its own test:
 - [ ] **L4. Tokens per update.** Try 8,192 and 32,768 at equal total tokens. The learning rate may need adjusting.
 - [x] **L5. ReLU² instead of SwiGLU.** At `model/FFN.py:42`, replace the gated pair (`fc1`, `fc2`) with one layer followed by `relu(x)**2`, then `fc3`. Use `hidden_dim: 3072` to keep the same number of parameters. nanochat found SwiGLU worse on steps, time and compute.
 - [x] **L6. Token embedding shortcut to every layer.** Before each block, add back the normalized token embedding times a learnable number (`x0_scale`, one per layer, starting at 0), in `model/Qwen3.py`. Give it its own AdamW group with a learning rate of 0.2. Measured on the BF16 checkpoint: the embedding has a size of 0.023, against 11.6 after layer 1 and 76.6 after layer 16. nanochat: 0.0057 bits per byte better at 16 layers. (This replaces the earlier note about scaling the residual itself, which only added a small extra gain there.)
-- [ ] **L7. Cautious weight decay.** At `model/muon.py:110`, shrink a weight only where the update also moves it towards zero (`p * g > 0`). nanochat calls it a solid improvement.
+- [x] **L7. Cautious weight decay.** At `model/muon.py:110`, shrink a weight only where the update also moves it towards zero (`p * g > 0`). nanochat calls it a solid improvement.
 - [ ] **L8. Value embeddings.** Add a second token embedding to the attention values (`model/attention.py:217`) in some layers. Put `tok_emb` in its name so that AdamW trains it. It adds parameters, so compare by time to the target loss.
 - [ ] **L9. Better data (ClimbMix).** nanochat's biggest gain: 27% less time than with FineWeb-Edu. Score it on the current `val.bin`, or the losses can't be compared. Non-commercial license, and it needs disk space.
 
@@ -108,6 +108,7 @@ There are two ways to win, and each has its own test:
 | L5 | 2026-12-21 | 49ab550 + edits | ReLU² with `hidden_dim` 3072 (`exp_L5_relu2/version_0`, shared RTX 3090) | not comparable | – | 13.4 | 4.7296 (1000) | | tie: 0.007 better than B1, lead shrinking from 0.050 at update 200 |
 | L6 | 2026-12-23 | 1b643de + edits | Token embedding shortcut, `x0_scale` with AdamW lr 0.02 (`exp_L6_x0_scale/version_0`, RTX 3090 alone) | 20957 (RTX 3090) | – | 13.4 | 4.6796 (1000) | update 733 vs 798 | **yes, 0.057 better than B1** |
 | L6+L5 | 2026-12-23 | e0f02df + edits | Shortcut + ReLU² (`exp_L6_relu_2/version_0`, RTX 3090 alone) | 21252 (L6: 20954) | 1.01× vs L6 | 13.4 | 4.6759 (1000) | | tie: 0.004 better than L6 |
+| L7 | 2026-12-23 | 554f768 + edits | Cautious weight decay in Muon (`exp_L7_weight_decay/version_0`) | shared GPU | – | 13.4 | 4.6776 (1000) | | tie: weight decay too weak to matter in 1000 updates; retest in a longer run |
 
 ## Before the long run
 
